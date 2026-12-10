@@ -1,0 +1,23 @@
+# 构建产物
+/build/
+*.o
+*.a
+*.so
+*.so.*
+
+# 本地运行数据（容器/服务默认数据目录）
+/data/
+*.bin
+*.tmp
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 编辑器/系统
+.DS_Store
+.vscode/
+.idea/
+
+# 自测临时输出（默认 mktemp 目录在 /tmp，这里只忽略工作区内可能的散落目录）
+/solo-check-*

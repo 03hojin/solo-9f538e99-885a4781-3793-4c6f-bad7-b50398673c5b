@@ -1,0 +1,31 @@
+# 内衬釜热工排程页 —— 一键启动：docker compose up --build
+# 页面与 JSON API: http://localhost:8080
+# 温场状态写入命名卷 reactor-data（容器重启/重建后保留新温，满足“重启保留”）。
+services:
+  reactor-scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: reactor-scheduler:1.0.0
+    container_name: reactor-scheduler
+    ports:
+      - "${REACTOR_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      WEB_DIR: /app/web
+      DATA_DIR: /data
+    volumes:
+      - reactor-data:/data
+    restart: unless-stopped
+    # 求解核心为 32/64 格 FV，单进程峰值 RSS 实测约 3.3 MiB；
+    # 给排程服务留出宽松上限，题设 32 MiB 内存限针对台架直链库（见 tests/bench_link）。
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+volumes:
+  reactor-data:
+    name: reactor-data

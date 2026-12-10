@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内衬釜热工排程 · 工步把关与缓冷计算台</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">釜</div>
+    <div>
+      <h1>内衬釜升降温排程台</h1>
+      <p class="sub">筒壁热传导校核 · 工步温差把关 · 最小缓冷时长求解（32×32 / 64×64 双格）</p>
+    </div>
+  </div>
+  <div class="status-pills" id="statusPills">
+    <span class="pill" id="pillG">G=75.0</span>
+    <span class="pill" id="pillState">釜体：冷釜 20℃</span>
+    <span class="pill" id="pillSteps">已存工步 0</span>
+    <span class="pill ok" id="pillApi">API 连接中…</span>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- 左列：操作 -->
+  <section class="col col-left">
+    <div class="card">
+      <h2>① 把关阈值 G 与釜体复位</h2>
+      <div class="form-row">
+        <label>温差上限 G
+          <input type="number" id="inpG" min="0.1" max="200" step="0.5" value="75">
+          <span class="unit">℃，G ∈ (0, 200]，可随时修改</span>
+        </label>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="btnApplyG">应用 G</button>
+        <button class="btn warn" id="btnReset">复位釜温（清存温）</button>
+      </div>
+      <p class="hint">复位将把 64×64 与 32×32 两格状态都恢复为初温 20℃，并删除服务端持久化新温（容器卷重启保留，复位才清除）。</p>
+    </div>
+
+    <div class="card">
+      <h2>② 录入工步</h2>
+      <p class="spec">每工步分上下两段给釜温：<code>z &lt; 0.5</code> 与 <code>z ≥ 0.5</code>，
+        u ∈ [20, 300]℃；时长 τ ∈ (0, 10]。提交后双格全程扫描同 z 内外温差峰值与末温极值；
+        <b>细格 64×64 达标才存新温</b>，超限或坏参一律闭锁、保持原态。</p>
+      <div class="form-grid">
+        <label>下段 u（z&lt;0.5）
+          <input type="number" id="inpULow" min="20" max="300" step="1" value="145">
+          <span class="unit">℃ [20,300]</span>
+        </label>
+        <label>上段 u（z≥0.5）
+          <input type="number" id="inpUHigh" min="20" max="300" step="1" value="115">
+          <span class="unit">℃ [20,300]</span>
+        </label>
+        <label>时长 τ
+          <input type="number" id="inpTau" min="0.01" max="10" step="0.1" value="2">
+          <span class="unit">时间单位 (0,10]</span>
+        </label>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary big" id="btnStep">提交工步并双格校核</button>
+        <button class="btn ghost" id="btnFillMild">填预热 (145,115,2)</button>
+        <button class="btn ghost" id="btnFillBig">填强推 (230,180,2.5)</button>
+      </div>
+      <div id="stepBanner" class="banner hidden"></div>
+    </div>
+
+    <div class="card">
+      <h2>③ 缓冷方案（不改釜温）</h2>
+      <p class="spec">以当前已存细格温场为起点：u 自<b>内壁最高温</b>经 s ∈ [0,10] 线性降至 20℃，
+        随后保持 u=20 直至全壁 ≤ 80℃。求使全程同 z 内外温差峰值 ≤ G 的<b>最小 s</b> 与<b>总长</b>；
+        s=10 仍不满足则报无解。</p>
+      <div class="btn-row">
+        <button class="btn primary big" id="btnCool">计算最小缓冷 s 与总长</button>
+      </div>
+      <div id="coolResult" class="cool-result hidden"></div>
+      <div class="charts">
+        <figure><figcaption>温差峰值—缓冷斜率 s（红线为 G）</figcaption>
+          <canvas id="chartCurve" width="560" height="260"></canvas></figure>
+        <figure><figcaption>所得方案：u(t) 与全壁最高温</figcaption>
+          <canvas id="chartTraj" width="560" height="260"></canvas></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右列：结果 -->
+  <section class="col col-right">
+    <div class="card">
+      <h2>工步双格核算结果</h2>
+      <div class="table-wrap">
+        <table id="reportTable">
+          <thead>
+            <tr>
+              <th>网格</th><th>全程同 z 内外<br>温差峰值 ℃</th><th>峰值时刻</th>
+              <th>末温 max ℃</th><th>末温 min ℃</th><th>内壁最高 ℃</th>
+              <th>蓄热-入热残差</th><th>子步/耗时</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="row32"><td>32×32</td><td colspan="7" class="muted">尚未提交</td></tr>
+            <tr id="row64"><td><b>64×64（准据）</b></td><td colspan="7" class="muted">尚未提交</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint" id="energyNote">能量口径：Σ r·dr·dz·ΔT 与内壁 Robin 入热 ∫α·a·h·(u−T_s)·dz·dt 逐子步同通量望远镜，要求差 ≤ 1e-7。</p>
+    </div>
+
+    <div class="card">
+      <h2>参考算例一键复现（G=75）</h2>
+      <p class="spec">题给链条：冷釜直推 <code>(230,180,2.5)</code> 得 107.1 → 闭锁；
+        先 <code>(145,115,2)</code> 得 63.8 通过；再推 <code>(230,180,2.5)</code> 得 71.0、
+        末温 206.6 / 160.4；缓冷 <b>s=0.815</b>、总长 <b>2.563</b>（温度容差 ±0.5，时间容差 ±0.03）。
+        复现在独立冷釜上进行，不影响当前会话状态。</p>
+      <div class="btn-row">
+        <button class="btn accent big" id="btnDemo">▶ 一键复现题给 G=75 全链条</button>
+      </div>
+      <div id="demoOut"></div>
+    </div>
+
+    <div class="card">
+      <h2>工步流水（本会话）</h2>
+      <div class="table-wrap">
+        <table id="historyTable">
+          <thead><tr><th>#</th><th>工步 u下/u上/τ</th><th>G</th><th>32 峰值</th><th>64 峰值</th><th>判定</th></tr></thead>
+          <tbody id="historyBody"><tr><td colspan="6" class="muted">暂无记录</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card model-card">
+      <h2>模型与交付说明</h2>
+      <ul>
+        <li>方程 <code>T_t = 0.1·(r⁻¹(rT_r)_r + T_zz)</code>，域 r∈[0.2,0.6]、z∈[0,1]，初温 20。</li>
+        <li>顶/底/外壁绝热；内壁 <code>−T_r = 8(u−T)</code>，u 按 z=0.5 两段取值。</li>
+        <li>核心为直链 C++17 有限体积库 <code>libreactor_core</code>（C ABI：<code>reactor.h</code>），
+          无第三方依赖；64×64 状态不足 64 KiB，实测进程峰值 RSS ≈ 3.3 MiB（限 32 MiB）。</li>
+        <li>排程页由 <code>reactor-server</code> 直接链接核心库提供；<code>docker compose up</code> 启动于 :8080，
+          温场存于命名卷 <code>reactor-data</code>，重启保留。</li>
+        <li>自测：<code>scripts/selfcheck.sh --out DIR</code>（默认 <code>mktemp -d /tmp/solo-check.XXXXXXXX</code>）。</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  内衬釜热工排程台 · 数值结果用于工艺把关；坏参与超限事务性拒绝，温场原态保留。
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

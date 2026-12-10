@@ -1,0 +1,14 @@
+.git
+.gitignore
+build/
+*.o
+*.a
+*.so
+*.so.*
+reports/*.md
+/tmp/
+*.tmp
+data/
+**/__pycache__/
+*.pyc
+.DS_Store

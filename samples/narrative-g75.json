@@ -1,0 +1,68 @@
+{
+  "id": "gsb-reactor-g75-narrative",
+  "description": "题给 G=75 内衬釜参考链条：冷釜直推闭锁 -> 预热通过 -> 接续强推 -> 缓冷求最小 s 与总长",
+  "global": {
+    "G": 75.0,
+    "temperature_tolerance": 0.5,
+    "time_tolerance": 0.03,
+    "energy_residual_max": 1e-7,
+    "rss_limit_kib": 32768
+  },
+  "cases": [
+    {
+      "key": "cold_big",
+      "label": "冷釜直推 (230,180,2.5)",
+      "grid": 64,
+      "u_low": 230.0,
+      "u_high": 180.0,
+      "tau": 2.5,
+      "initial": "cold-20",
+      "expected_peak_abs": 107.1,
+      "expected_decision": "locked",
+      "note": "107.1 > G=75，闭锁保原态"
+    },
+    {
+      "key": "mild",
+      "label": "预热 (145,115,2)",
+      "grid": 64,
+      "u_low": 145.0,
+      "u_high": 115.0,
+      "tau": 2.0,
+      "initial": "cold-20",
+      "expected_peak_abs": 63.8,
+      "expected_decision": "accepted"
+    },
+    {
+      "key": "warm_big",
+      "label": "接续强推 (230,180,2.5)",
+      "grid": 64,
+      "u_low": 230.0,
+      "u_high": 180.0,
+      "tau": 2.5,
+      "initial": "after-mild",
+      "expected_peak_abs": 71.0,
+      "expected_t_max": 206.6,
+      "expected_t_min": 160.4,
+      "expected_decision": "accepted"
+    }
+  ],
+  "cooling": {
+    "G": 75.0,
+    "from_state": "after-warm_big",
+    "expected_s": 0.815,
+    "expected_total": 2.563,
+    "s_range": [0.0, 10.0]
+  },
+  "grid_reports": {
+    "required_grids": [32, 64],
+    "note": "每次工步均须列出两格的全程同 z 内外温差峰值与末温极值；细格 64 为准据并存新温"
+  },
+  "bad_params": [
+    {"u_low": 400, "u_high": 115, "tau": 2, "must_reject": true},
+    {"u_low": 145, "u_high": 5, "tau": 2, "must_reject": true},
+    {"u_low": 145, "u_high": 115, "tau": 0, "must_reject": true},
+    {"u_low": 145, "u_high": 115, "tau": 11, "must_reject": true},
+    {"u_low": 19, "u_high": 115, "tau": 2, "must_reject": true}
+  ],
+  "bad_G": [0, -1, 201, 250]
+}
